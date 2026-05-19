@@ -7,7 +7,6 @@ import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import java.util.concurrent.TimeUnit
 
-// ---------- Request/Response Models ----------
 data class SendOtpRequest(val phoneNumber: String)
 data class SendOtpResponse(val success: Boolean, val message: String, val otp: String? = null)
 
@@ -18,6 +17,7 @@ data class RegisterBindingRequest(
     val userId: String,
     val deviceHash: String,
     val simHash: String,
+    val mobileNumber: String,
     val simOperator: String,
     val phoneNumber: String
 )
@@ -39,7 +39,24 @@ data class VerifyBindingResponse(
     val needsReAuth: Boolean = false
 )
 
-// ---------- API Service Interface ----------
+data class VerifyLoginRequest(
+    val userId: String,
+    val deviceHash: String,
+    val mobileNumber: String,
+    val simHash: String,
+    val otp: String,
+    val simOperator: String
+)
+
+data class VerifyLoginResponse(
+    val success: Boolean,
+    val isRegistered: Boolean,
+    val deviceMatch: Boolean,
+    val simMatch: Boolean,
+    val mobileMatch: Boolean = false,
+    val simHashMatch: Boolean = false
+)
+
 interface ApiService {
     @POST("/api/send-otp")
     suspend fun sendOtp(@Body request: SendOtpRequest): SendOtpResponse
@@ -52,13 +69,14 @@ interface ApiService {
 
     @POST("/api/verify-binding")
     suspend fun verifyBinding(@Body request: VerifyBindingRequest): VerifyBindingResponse
+
+    @POST("/api/verify-login")
+    suspend fun verifyLogin(@Body request: VerifyLoginRequest): VerifyLoginResponse
 }
 
-// ---------- Retrofit Client ----------
 object ApiClient {
-    // For emulator use "http://10.0.2.2:3000/", for real device use your PC's IP
-    //private const val BASE_URL = "http://10.0.2.2:3000/"
-    private const val BASE_URL = "http://10.150.59.177:3000/"
+    // Update with your current IP
+    private const val BASE_URL = "http://10.230.162.177:3000/"
 
     private val client = OkHttpClient.Builder()
         .addInterceptor(ApiLogger())
