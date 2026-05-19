@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="24dp"
+    android:gravity="center_horizontal">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="🔐 Device &amp; SIM Binding Demo"
+        android:textSize="22sp"
+        android:textStyle="bold"
+        android:layout_marginBottom="32dp"/>
+
+    <EditText
+        android:id="@+id/etPhoneNumber"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:hint="Enter Phone Number (e.g., 9876543210)"
+        android:inputType="phone"
+        android:layout_marginTop="16dp"/>
+
+    <!-- Device Binding Section -->
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="📱 DEVICE BINDING"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        android:layout_marginTop="16dp"/>
+
+    <TextView
+        android:id="@+id/tvDeviceStatus"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Status: Not Bound"
+        android:layout_marginTop="8dp"/>
+
+    <TextView
+        android:id="@+id/tvDeviceFingerprint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Fingerprint: --"
+        android:textSize="12sp"
+        android:layout_marginTop="8dp"/>
+
+    <Button
+        android:id="@+id/btnBindDevice"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Bind Current Device"
+        android:layout_marginTop="16dp"/>
+
+    <!-- SIM Binding Section -->
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="📇 SIM BINDING"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        android:layout_marginTop="32dp"/>
+
+    <TextView
+        android:id="@+id/tvSimStatus"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Status: Not Bound"
+        android:layout_marginTop="8dp"/>
+
+    <TextView
+        android:id="@+id/tvSimInfo"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="SIM Info: --"
+        android:textSize="12sp"
+        android:layout_marginTop="8dp"/>
+
+    <Button
+        android:id="@+id/btnBindSim"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Bind SIM Card"
+        android:layout_marginTop="16dp"/>
+
+    <!-- Verification Section -->
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="🔍 VERIFICATION"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        android:layout_marginTop="32dp"/>
+
+    <Button
+        android:id="@+id/btnVerify"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Verify Now"
+        android:layout_marginTop="16dp"/>
+
+    <TextView
+        android:id="@+id/tvVerificationResult"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Tap Verify to check"
+        android:textSize="14sp"
+        android:layout_marginTop="16dp"/>
+
+    <!-- Reset Button -->
+    <Button
+        android:id="@+id/btnReset"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Reset All Bindings"
+        android:layout_marginTop="32dp"
+        style="@style/Widget.Material3.Button.OutlinedButton"/>
+
+</LinearLayout>
