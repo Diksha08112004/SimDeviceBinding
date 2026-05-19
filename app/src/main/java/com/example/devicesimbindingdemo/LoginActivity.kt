@@ -1,14 +1,8 @@
 package com.example.devicesimbindingdemo
 
 import android.Manifest
-import android.annotation.SuppressLint
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Context.RECEIVER_EXPORTED
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.telephony.TelephonyManager
 import android.util.Log
@@ -20,10 +14,6 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
-import com.google.android.gms.auth.api.phone.SmsRetriever
-import com.google.android.gms.auth.api.phone.SmsRetrieverClient
-import com.google.android.gms.common.api.CommonStatusCodes
-import com.google.android.gms.common.api.Status
 import kotlinx.coroutines.*
 
 class LoginActivity : AppCompatActivity() {
@@ -35,12 +25,10 @@ class LoginActivity : AppCompatActivity() {
 
     private lateinit var deviceBindingManager: DeviceBindingManager
     private lateinit var simBindingManager: SimBindingManager
+    private lateinit var smsConsentHelper: SmsConsentHelper
 
     private val PERMISSION_REQUEST_CODE = 100
-    private var smsReceiver: BroadcastReceiver? = null
-
-    private lateinit var smsConsentHelper: SmsConsentHelper
-    private var isUsingSmsConsent = false
+    private var isSmsListenerStarted = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,6 +39,24 @@ class LoginActivity : AppCompatActivity() {
         deviceBindingManager = DeviceBindingManager(this)
         simBindingManager = SimBindingManager(this)
 
+        // Initialize SMS Consent Helper
+        smsConsentHelper = SmsConsentHelper(
+            activity = this,
+            onOtpReceived = { otp ->
+                Log.d("FLOW_STEPS", "✅ OTP auto-received via SMS Consent API: $otp")
+                runOnUiThread {
+                    showOtpAndVerify(otp)
+                }
+            },
+            onError = { error ->
+                Log.e("FLOW_STEPS", "❌ SMS Consent API error: $error")
+                runOnUiThread {
+                    tvStatus.text = "SMS auto-read failed. Please enter OTP manually."
+                    showManualOtpDialog()
+                }
+            }
+        )
+
         etMobile = findViewById(R.id.etMobile)
         etPassword = findViewById(R.id.etPassword)
         btnLogin = findViewById(R.id.btnLogin)
@@ -59,9 +65,6 @@ class LoginActivity : AppCompatActivity() {
         btnLogin.setOnClickListener { startLoginFlow() }
 
         checkPermissions()
-        setupSmsRetriever()
-
-        Log.d("LIFECYCLE", "✅ LoginActivity initialized")
     }
 
     private fun startLoginFlow() {
@@ -106,17 +109,26 @@ class LoginActivity : AppCompatActivity() {
         Log.d("FLOW_STEPS", "   SIM Operator: ${simBindingManager.getSimOperatorName()}")
         Log.d("FLOW_STEPS", "   SIM Operator Code: ${simBindingManager.getSimOperatorCode()}")
 
-        // Step 2: Send OTP
+        // Step 2: Start SMS listener before sending OTP
+        if (!isSmsListenerStarted) {
+            Log.d("FLOW_STEPS", "📡 Step 2a: Starting SMS User Consent API listener")
+            smsConsentHelper.startListening()
+            isSmsListenerStarted = true
+        }
+
+        // Step 3: Send OTP
         Log.d("FLOW_STEPS", "📨 Step 3: Sending OTP to $mobile")
         tvStatus.text = "Sending OTP to $mobile..."
         sendOtp(mobile) { success ->
             if (success) {
                 Log.d("FLOW_STEPS", "✅ OTP Sent Successfully to $mobile")
-                Log.d("FLOW_STEPS", "   📲 OTP will be auto-read by SMS Retriever API")
-                tvStatus.text = "OTP sent. Auto‑read enabled."
+                Log.d("FLOW_STEPS", "   📲 Waiting for SMS to arrive...")
+                Log.d("FLOW_STEPS", "   🔔 System will ask permission to read the SMS")
+                tvStatus.text = "OTP sent! Waiting for SMS..."
             } else {
                 Log.e("FLOW_STEPS", "❌ Failed to send OTP to $mobile")
                 tvStatus.text = "Failed to send OTP"
+                showManualOtpDialog()
             }
         }
     }
@@ -144,7 +156,7 @@ class LoginActivity : AppCompatActivity() {
                     Log.d("API_CALL", "📥 OTP Response Received")
                     Log.d("API_CALL", "   Success: ${response.success}")
                     Log.d("API_CALL", "   Message: ${response.message}")
-                    Log.d("API_CALL", "   OTP: ${response.otp} (mock)")
+                    Log.d("API_CALL", "   OTP: ${response.otp}")
 
                     if (response.success) {
                         Log.d("FLOW_STEPS", "✅ OTP API call successful")
@@ -164,69 +176,12 @@ class LoginActivity : AppCompatActivity() {
         }
     }
 
-    @SuppressLint("UnspecifiedRegisterReceiverFlag")
-    private fun setupSmsRetriever() {
-        Log.d("SMS_RETRIEVER", "🔧 Setting up SMS Retriever API")
-        val client: SmsRetrieverClient = SmsRetriever.getClient(this)
-        client.startSmsRetriever().addOnSuccessListener {
-            Log.d("SMS_RETRIEVER", "✅ SMS Retriever started successfully")
-            Log.d("SMS_RETRIEVER", "   Listening for incoming OTP messages")
-        }.addOnFailureListener {
-            Log.e("SMS_RETRIEVER", "❌ SMS Retriever failed to start: ${it.message}")
-            Log.d("SMS_RETRIEVER", "   Falling back to manual OTP entry")
-            showManualOtpDialog()
-        }
-
-        smsReceiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
-                if (SmsRetriever.SMS_RETRIEVED_ACTION == intent.action) {
-                    Log.d("SMS_RETRIEVER", "📨 SMS message intercepted")
-                    val extras = intent.extras
-                    val status = extras?.get(SmsRetriever.EXTRA_STATUS) as Status
-                    when (status.statusCode) {
-                        CommonStatusCodes.SUCCESS -> {
-                            Log.d("SMS_RETRIEVER", "✅ SMS retrieval successful")
-                            val message = extras.getString(SmsRetriever.EXTRA_SMS_MESSAGE)
-                            Log.d("SMS_RETRIEVER", "   Raw Message: $message")
-                            val otp = extractOtpFromMessage(message)
-                            if (!otp.isNullOrEmpty()) {
-                                Log.d("SMS_RETRIEVER", "   Extracted OTP: $otp")
-                                showOtpAndVerify(otp)
-                            } else {
-                                Log.w("SMS_RETRIEVER", "⚠️ Could not extract OTP from message")
-                                showManualOtpDialog()
-                            }
-                        }
-                        CommonStatusCodes.TIMEOUT -> {
-                            Log.w("SMS_RETRIEVER", "⏰ SMS retriever timeout - no OTP received")
-                            showManualOtpDialog()
-                        }
-                    }
-                }
-            }
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(smsReceiver, IntentFilter(SmsRetriever.SMS_RETRIEVED_ACTION), RECEIVER_EXPORTED)
-            Log.d("SMS_RETRIEVER", "   Registered receiver with Android 13+ flag")
-        } else {
-            registerReceiver(smsReceiver, IntentFilter(SmsRetriever.SMS_RETRIEVED_ACTION))
-            Log.d("SMS_RETRIEVER", "   Registered receiver for Android 12-")
-        }
-    }
-
-    private fun extractOtpFromMessage(message: String?): String? {
-        val pattern = Regex("\\b\\d{6}\\b")
-        val otp = pattern.find(message.orEmpty())?.value
-        Log.d("SMS_RETRIEVER", "   OTP extraction result: ${otp ?: "null"}")
-        return otp
-    }
-
     private fun showOtpAndVerify(otp: String) {
         val mobile = etMobile.text.toString().trim()
-        Log.d("FLOW_STEPS", "🔐 Step 4: OTP Received")
+        Log.d("FLOW_STEPS", "🔐 Step 4: OTP Received via SMS Consent")
         Log.d("FLOW_STEPS", "   Phone Number: $mobile")
         Log.d("FLOW_STEPS", "   OTP Value: $otp")
-        Log.d("FLOW_STEPS", "   Source: Auto-read from SMS")
+        Log.d("FLOW_STEPS", "   Source: SMS User Consent API (user approved)")
         tvStatus.text = "OTP received: $otp. Verifying..."
         verifyOtpAndLogin(mobile, otp)
     }
@@ -235,6 +190,8 @@ class LoginActivity : AppCompatActivity() {
         val mobile = etMobile.text.toString().trim()
         Log.d("FLOW_STEPS", "📱 Step 4 (Fallback): Showing manual OTP dialog")
         Log.d("FLOW_STEPS", "   User will enter OTP manually")
+        tvStatus.text = "Please enter OTP manually"
+
         OtpDialog(this, mobile) { otp ->
             verifyOtpAndLogin(mobile, otp)
         }.show()
@@ -342,7 +299,6 @@ class LoginActivity : AppCompatActivity() {
                 withContext(Dispatchers.Main) {
                     Log.e("API_CALL", "💥 Exception: ${e.message}")
                     Log.e("FLOW_STEPS", "💥 Exception during verification: ${e.message}")
-                    Log.e("FLOW_STEPS", "   Stack trace: ${e.stackTraceToString().take(200)}")
                     tvStatus.text = "Server error"
                 }
             }
@@ -530,10 +486,7 @@ class LoginActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        smsReceiver?.let {
-            unregisterReceiver(it)
-            Log.d("LIFECYCLE", "SMS Receiver unregistered")
-        }
-        Log.d("LIFECYCLE", "LoginActivity destroyed")
+        smsConsentHelper.stopListening()
+        Log.d("LIFECYCLE", "LoginActivity destroyed - SMS listener stopped")
     }
 }
